@@ -3,6 +3,7 @@
 /** The data tools an agent may be given, each with the capability it reads, and the compute tools. */
 import type { Clock } from "../contracts/index.js";
 import type { Capabilities, Capability } from "../data/capabilities.js";
+import { backtestTool } from "./backtest.js";
 import { calcTool } from "./calc.js";
 import { estimatesTool, ownershipTool, profileTool } from "./company.js";
 import { corporateActionsTool } from "./corporate-actions.js";
@@ -96,6 +97,7 @@ export function computeTools(): Tool[] {
     portfolioRiskTool(),
     optimizePortfolioTool(),
     indicatorsTool(),
+    backtestTool(),
     dcfTool(),
   ];
 }
