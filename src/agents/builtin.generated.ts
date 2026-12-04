@@ -244,5 +244,25 @@ export const BUILTIN_SKILLS: readonly SkillFile[] = [
     },
     "files": [],
     "resources": {}
+  },
+  {
+    "name": "trade-ideas",
+    "description": "Trade suggestions that are backtested before they are given: reads the news and price history of a few candidates, backtests rules on each, and suggests only trades whose rule held up out of sample, each recorded for later review. Use it when the user asks for trade ideas, the best trades to make, or what to buy or sell now.",
+    "body": "A trade idea is a suggestion, never an order: TradingAgents does not place trades, and the answer says so once. Ideas are for paper trading unless the user says otherwise.\n\nCandidates come from the user's list, or else from what is moving: market news and the session's movers (news, markets), and the user's holdings in notes. Three to six candidates are enough. For each, recall_memory first: what was thought before and what was learned.\n\nEach candidate gets five years of daily bars (price_history, period 5y) and a backtest of every rule (backtest), costs included. A rule passes only when, on the out-of-sample part of the history, it made money with a better Sharpe than buying and holding. A rule that fails is not suggested however good its in-sample result looks: that is how a strategy fitted to the past shows itself. Trying many parameter sets until one passes is the same mistake, so the defaults are used unless there is a stated reason.\n\nA passing rule still needs a reason now. Its signal at the last close says whether it is long or flat today; the news since the last earnings, the macro backdrop where it bears (brief Macro Strategy for a broad question), and what could break the trade (brief Risk Analysis, or follow thesis-review for the strongest idea) decide whether the idea stands.\n\nThe answer ranks the ideas, at most three, each with: the instrument and direction, the rule and its out-of-sample result next to buying and holding, today's signal, the news that supports or threatens it, the main risk, a stop (a level, from ATR or the rule's exit) and a size as a share of a paper portfolio no larger than 5%. Where nothing passes, the best answer is no trade, and it says which rules failed. Each idea given is kept with record_decision, its `strategy` naming the rule and its out-of-sample Sharpe against buying and holding, so the desk-meeting review can score it.",
+    "metadata": {
+      "group": "Risk"
+    },
+    "files": [],
+    "resources": {}
+  },
+  {
+    "name": "desk-meeting",
+    "description": "A trading desk's performance review of its own past calls: the scorecard by rating and strategy, the winners and losers and why, what the lessons say, and the changes to make next. Use it when the user asks for a performance review, a desk meeting, how past suggestions did, or a weekly or monthly review.",
+    "body": "A desk meeting looks back before it looks forward. It is run like a Wall Street morning or weekly meeting: the head of desk opens with the numbers, each seat speaks to its part, risk pushes back, and it ends with decisions that change what the desk does next.\n\nThe numbers come first, from track_record over the period asked (the last month by default; `since` sets it). It gives every recorded call, how it has done against SPY since it was made, its one-week observation and lesson, and a scorecard by rating and by strategy. Every figure is cited; a call the prices could not be read for is named, not dropped.\n\nThe meeting then works through it:\n\n1. **Head of desk: the scorecard.** Calls made, hit rate, average edge against the benchmark, against what doing nothing would have earned. A small sample is said to be one: under ten scored calls, no conclusion about skill is drawn.\n2. **Winners and losers.** The two or three best and worst calls: what the thesis said, what happened, and whether the result came from the reason given or from luck (the market moving everything). Price action since the call (price_history) and the news in between (news) show which.\n3. **Strategy review.** Which backtested rules have earned their place live and which have not. A rule whose live edge is far below its out-of-sample backtest is flagged as possibly overfitted, and it can be backtested again on the latest bars (backtest) to see whether its edge has faded.\n4. **Risk's challenge.** Risk Analysis is briefed with the open calls by id: concentration, correlation between them (correlation), drawdown so far, and which open call it would cut first.\n5. **Lessons.** The lessons recorded on past calls, grouped: the same mistake twice is a pattern, and a pattern becomes a rule.\n\nIt ends with decisions: calls to keep, cut or revisit (with the reason), rules to retire or keep, and at most three changes to the process for the next period, each one concrete enough to check at the next meeting. The answer is laid out as meeting minutes, ready for /export pdf.",
+    "metadata": {
+      "group": "Risk"
+    },
+    "files": [],
+    "resources": {}
   }
 ];

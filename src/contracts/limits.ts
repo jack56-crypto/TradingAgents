@@ -124,6 +124,8 @@ export const MEMORY = {
   recallOther: 3,
   recallChars: 6_000,
   settlementsPerRecall: 3,
+  /** Decisions one track_record review reads, the newest. */
+  reviewDecisions: 60,
   lessonTokens: 1_024,
   lessonMs: 60_000,
   /** Days after a decision that unreadable prices are retried before the observation is given up. */

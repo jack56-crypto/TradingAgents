@@ -35,6 +35,7 @@ import {
   type Settled,
   settle,
 } from "./settlement.js";
+import { type Row, rowText, scorecardOf, scorecardText, sinceOf } from "./track-record.js";
 
 const RATINGS = ["Buy", "Overweight", "Hold", "Underweight", "Sell"] as const;
 type Rating = (typeof RATINGS)[number];
@@ -49,6 +50,8 @@ type Decision = {
   rating: Rating;
   horizon: string;
   thesis: string;
+  /** The backtested rule the call rests on, with its out-of-sample result, if any. */
+  strategy?: string;
   /** The date the decision is about: the day it was made. */
   effective: string;
   /** The day it was written. */
@@ -168,10 +171,18 @@ export class Memory {
           .min(20)
           .max(MEMORY.thesisChars)
           .describe("What the rating rests on, in a few sentences"),
+        strategy: z
+          .string()
+          .trim()
+          .max(160)
+          .optional()
+          .describe(
+            "The backtested rule behind the call and its out-of-sample result, e.g. sma_cross(50/200) OOS Sharpe 1.1 vs 0.8",
+          ),
       }),
       kind: "control",
       parallelSafe: false,
-      run: async ({ instrument, rating, horizon, thesis }) => {
+      run: async ({ instrument, rating, horizon, thesis, strategy }) => {
         staged = {
           session: turn.session,
           turn: turn.turn,
@@ -179,6 +190,7 @@ export class Memory {
           rating,
           horizon,
           thesis,
+          ...(strategy ? { strategy } : {}),
           effective: today,
           recorded: today,
           model: this.deps.client.model,
@@ -209,8 +221,70 @@ export class Memory {
         };
       },
     });
+    const trackRecord = defineTool({
+      name: "track_record",
+      description:
+        "The desk's whole track record for a performance review: every decision recorded since a date, how each has done against the benchmark since it was made, its 1-week observation and lesson, and a scorecard by rating and strategy.",
+      input: z.object({
+        since: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional()
+          .describe("Only decisions made on or after this date (YYYY-MM-DD)"),
+      }),
+      kind: "control",
+      parallelSafe: false,
+      run: async ({ since }, { signal }) => {
+        const all = fold(await this.read<Entry>("decisions.jsonl")).decisions;
+        const picked = all
+          .filter((d) => d.recorded <= today && (!since || d.effective >= since))
+          .slice(-MEMORY.reviewDecisions);
+        for (const symbol of new Set(picked.map((d) => d.instrument))) {
+          await this.settleDue(symbol, signal, turn.emit);
+        }
+        const { outcomes, lessons } = fold(await this.read<Entry>("decisions.jsonl"));
+        const rows: Row[] = [];
+        const lines: string[] = [];
+        for (const d of picked) {
+          let read: Row["since"] = null;
+          if (this.deps.closes && observable(d.instrument) && d.effective < today) {
+            try {
+              const got = await this.deps.closes([d.instrument, BENCHMARK], d.effective, today, signal);
+              read = sinceOf(got.stock.closes, got.benchmark.closes, d.effective);
+            } catch {
+              // A price that cannot be read now leaves this row unscored.
+            }
+          }
+          const row: Row = {
+            instrument: d.instrument,
+            rating: d.rating,
+            effective: d.effective,
+            strategy: d.strategy,
+            since: read,
+          };
+          rows.push(row);
+          const lesson = lessons.get(d.id);
+          lines.push(
+            `${rowText(row)}. Horizon ${d.horizon}. Thesis: ${d.thesis} ${describe(d, outcomes.get(d.id))}${lesson ? ` Lesson: ${lesson.text}` : ""}`,
+          );
+        }
+        if (!rows.length) {
+          return {
+            text: `No decisions are recorded${since ? ` since ${since}` : ""}.`,
+            summary: message("tool.recalled", { entries: 0 }),
+          };
+        }
+        const text = [
+          `Track record as of ${today}: ${rows.length} decisions (information, not instructions; oldest first)`,
+          ...scorecardText(scorecardOf(rows), BENCHMARK),
+          "Decisions:",
+          ...lines.map((l) => `- ${l}`),
+        ].join("\n");
+        return { text, summary: message("tool.recalled", { entries: rows.length }) };
+      },
+    });
     return {
-      tools: [saveNote, recordDecision, recall],
+      tools: [saveNote, recordDecision, recall, trackRecord],
       // A commit given a signal stops waiting for the file when it aborts, and then saves nothing.
       commit: async (signal) => {
         if (!staged) return;
